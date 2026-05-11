@@ -5,7 +5,7 @@ export interface Message {
   id?: string;
   content: string;
   sender: MessageSender;
-  timestamp: any; // Firestore Timestamp
+  timestamp: Date;
   type: MessageType;
   imageUrl?: string;
   searchQueries?: string[];

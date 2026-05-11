@@ -1,6 +1,6 @@
 {
   "name": "OmniChat AI",
-  "description": "An advanced AI assistant with real-time web search, voice recognition, image generation, and persistent conversation memory.",
+  "description": "A simple AI assistant with real-time web search, voice recognition, and image generation. No sign-in required.",
   "requestFramePermissions": ["microphone"],
   "majorCapabilities": []
 }

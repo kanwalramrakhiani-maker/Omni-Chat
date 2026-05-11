@@ -1,108 +1,48 @@
-import { useEffect, useState, useRef } from 'react';
-import { 
-  collection, 
-  addDoc, 
-  query, 
-  orderBy, 
-  onSnapshot, 
-  doc, 
-  getDoc, 
-  setDoc, 
-  serverTimestamp,
-  updateDoc
-} from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType, Timestamp } from '../../lib/firebase';
-import { Message, Chat } from '../../types';
+import { useState, useRef } from 'react';
+import { Message } from '../../types';
 import { MessageItem } from './MessageItem';
 import { InputArea } from './InputArea';
 import { generateChatResponse, generateImage } from '../../lib/gemini';
-import { Sparkles, Globe, Ghost } from 'lucide-react';
+import { Sparkles, Trash2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import confetti from 'canvas-confetti';
 
-interface ChatViewProps {
-  chatId: string | null;
-  userId: string;
-}
-
-export function ChatView({ chatId, userId }: ChatViewProps) {
+export function ChatView() {
   const [messages, setMessages] = useState<Message[]>([]);
-  const [loading, setLoading] = useState(false);
   const [isAiResponding, setIsAiResponding] = useState(false);
-  const scrollRef = useRef<HTMLDivElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
-
-  // Load messages
-  useEffect(() => {
-    if (!chatId) {
-      setMessages([]);
-      return;
-    }
-
-    const q = query(
-      collection(db, 'chats', chatId, 'messages'),
-      orderBy('timestamp', 'asc')
-    );
-
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const msgData = snapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data()
-      })) as Message[];
-      setMessages(msgData);
-      scrollToBottom();
-    }, (error) => {
-      handleFirestoreError(error, OperationType.GET, `chats/${chatId}/messages`);
-    });
-
-    return unsubscribe;
-  }, [chatId]);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   };
 
   const handleSendMessage = async (text: string, type: 'text' | 'image') => {
-    let activeChatId = chatId;
-
     try {
-      setLoading(true);
-
-      // 1. Create chat if it doesn't exist
-      if (!activeChatId) {
-        const newChatRef = doc(collection(db, 'chats'));
-        activeChatId = newChatRef.id;
-        
-        await setDoc(newChatRef, {
-          title: text.slice(0, 40) + (text.length > 40 ? '...' : ''),
-          userId,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
-
-      // 2. Add User Message to Firestore
-      const userMessage: Partial<Message> = {
+      // 1. Add User Message
+      const userMessage: Message = {
+        id: crypto.randomUUID(),
         content: text,
         sender: 'user',
-        timestamp: serverTimestamp(),
+        timestamp: new Date(),
         type: 'text'
       };
-      await addDoc(collection(db, 'chats', activeChatId, 'messages'), userMessage);
+      setMessages(prev => [...prev, userMessage]);
+      setTimeout(scrollToBottom, 50);
 
-      // 3. AI Response
+      // 2. AI Response
       setIsAiResponding(true);
       
       if (type === 'image') {
         const imageUrl = await generateImage(text);
-        const aiMessage: Partial<Message> = {
+        const aiMessage: Message = {
+          id: crypto.randomUUID(),
           content: `Here is the image I generated for: "${text}"`,
           sender: 'ai',
-          timestamp: serverTimestamp(),
+          timestamp: new Date(),
           type: 'image',
           imageUrl
         };
-        await addDoc(collection(db, 'chats', activeChatId, 'messages'), aiMessage);
+        setMessages(prev => [...prev, aiMessage]);
         confetti({
           particleCount: 100,
           spread: 70,
@@ -110,7 +50,6 @@ export function ChatView({ chatId, userId }: ChatViewProps) {
           colors: ['#ff4e00', '#ffffff', '#ffd700']
         });
       } else {
-        // Normal chat with web search
         const history = messages.slice(-10).map(m => ({
           role: m.sender === 'user' ? 'user' : 'model',
           parts: m.content
@@ -118,30 +57,37 @@ export function ChatView({ chatId, userId }: ChatViewProps) {
 
         const responseText = await generateChatResponse(text, history);
         
-        const aiMessage: Partial<Message> = {
+        const aiMessage: Message = {
+          id: crypto.randomUUID(),
           content: responseText,
           sender: 'ai',
-          timestamp: serverTimestamp(),
+          timestamp: new Date(),
           type: 'text'
         };
-        await addDoc(collection(db, 'chats', activeChatId, 'messages'), aiMessage);
+        setMessages(prev => [...prev, aiMessage]);
       }
-
-      // Update chat updatedAt
-      await updateDoc(doc(db, 'chats', activeChatId), {
-        updatedAt: serverTimestamp()
-      });
-
     } catch (error) {
       console.error("Error sending message:", error);
+      const errorMessage: Message = {
+        id: crypto.randomUUID(),
+        content: "I'm sorry, I encountered an error. Please try again.",
+        sender: 'ai',
+        timestamp: new Date(),
+        type: 'text'
+      };
+      setMessages(prev => [...prev, errorMessage]);
     } finally {
-      setLoading(false);
       setIsAiResponding(false);
+      setTimeout(scrollToBottom, 50);
     }
   };
 
+  const clearChat = () => {
+    setMessages([]);
+  };
+
   return (
-    <div className="flex-1 flex flex-col h-full bg-[#0a0502]">
+    <div className="flex-1 flex flex-col h-full bg-[#0a0502] relative">
       {/* Background Atmosphere */}
       <div className="absolute inset-0 atmosphere z-0" style={{ 
         background: 'radial-gradient(circle at 50% 0%, #1a1005 0%, transparent 50%)',
@@ -151,10 +97,10 @@ export function ChatView({ chatId, userId }: ChatViewProps) {
       }} />
 
       {/* Messages Area */}
-      <div className="flex-1 overflow-y-auto relative z-10 custom-scrollbar mt-12 md:mt-0">
+      <div className="flex-1 overflow-y-auto relative z-10 custom-scrollbar mt-20">
         <div className="max-w-4xl mx-auto py-12 px-4">
           <AnimatePresence>
-            {messages.length === 0 && !loading && (
+            {messages.length === 0 && (
               <motion.div 
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -164,9 +110,25 @@ export function ChatView({ chatId, userId }: ChatViewProps) {
                   <Sparkles className="w-10 h-10 text-[#ff4e00]" />
                 </div>
                 <h2 className="text-3xl font-light text-white mb-2 tracking-tight">How can I help you today?</h2>
-                <p className="text-[#8e9299] text-sm max-w-sm">
-                  I can generate images, search the web in real-time, and remember our past conversations.
+                <p className="text-[#8e9299] text-sm max-w-sm mb-8">
+                  I can generate images, search the web, and answer any questions you have.
                 </p>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-w-xl w-full">
+                  {[
+                    "Generate an image of a cybernetic forest",
+                    "What's the latest news in space exploration?",
+                    "Explain quantum computing like I'm five",
+                    "Write a poem about a lonely AI"
+                  ].map((suggestion, i) => (
+                    <button 
+                      key={i}
+                      onClick={() => handleSendMessage(suggestion, 'text')}
+                      className="text-left px-4 py-3 rounded-xl bg-[#ffffff05] border border-[#ffffff10] hover:bg-[#ffffff0d] hover:border-[#ffffff20] transition-all text-xs text-[#a0a0a0]"
+                    >
+                      {suggestion}
+                    </button>
+                  ))}
+                </div>
               </motion.div>
             )}
 
@@ -195,8 +157,17 @@ export function ChatView({ chatId, userId }: ChatViewProps) {
         </div>
       </div>
 
-      {/* Input Area */}
+      {/* Input Area and Clear Button */}
       <div className="relative z-20 bg-gradient-to-t from-[#0a0502] via-[#0a0502] to-transparent pt-10">
+        {messages.length > 0 && (
+          <button 
+            onClick={clearChat}
+            className="absolute top-0 right-4 md:right-1/2 md:translate-x-[450px] p-2 text-[#8e9299] hover:text-white transition-colors"
+            title="Clear Chat"
+          >
+            <Trash2 className="w-4 h-4" />
+          </button>
+        )}
         <InputArea onSend={handleSendMessage} disabled={isAiResponding} />
       </div>
     </div>
