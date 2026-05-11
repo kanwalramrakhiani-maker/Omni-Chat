@@ -1,0 +1,40 @@
+{
+  "entities": {
+    "Chat": {
+      "title": "Chat Session",
+      "description": "Metadata for a conversation session",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "userId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "userId", "createdAt"]
+    },
+    "Message": {
+      "title": "Chat Message",
+      "description": "A single message in a conversation",
+      "type": "object",
+      "properties": {
+        "content": { "type": "string" },
+        "sender": { "type": "string", "enum": ["user", "ai"] },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "type": { "type": "string", "enum": ["text", "image", "search"] },
+        "imageUrl": { "type": "string" },
+        "searchQueries": { "type": "array", "items": { "type": "string" } }
+      },
+      "required": ["content", "sender", "timestamp", "type"]
+    }
+  },
+  "firestore": {
+    "chats/{chatId}": {
+      "schema": "Chat",
+      "description": "Main chat sessions"
+    },
+    "chats/{chatId}/messages/{messageId}": {
+      "schema": "Message",
+      "description": "Messages within a specific chat session"
+    }
+  }
+}
